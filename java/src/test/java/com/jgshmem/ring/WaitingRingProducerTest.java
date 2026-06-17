@@ -194,6 +194,26 @@ class WaitingRingProducerTest {
         assertEquals(expectedSize, f.length());
     }
 
+    @Test
+    void testChannelIdRoundTrip() {
+        // Frozen offset; must match the Go side (ring.ChannelIDOffset).
+        assertEquals(96, WaitingRingProducer.CHANNEL_ID_OFFSET);
+
+        Builder<PayloadMessage> builder = payloadBuilder();
+        producer = new WaitingRingProducer<>(CAPACITY, MAX_OBJECT_SIZE, builder, filename);
+
+        assertEquals(0, producer.getChannelId());
+
+        producer.setChannelId(7);
+        assertEquals(7, producer.getChannelId());
+
+        WaitingRingConsumer<PayloadMessage> consumer = new WaitingRingConsumer<>(
+            CAPACITY, MAX_OBJECT_SIZE, builder, filename
+        );
+        assertEquals(7, consumer.getChannelId());
+        consumer.close(false);
+    }
+
     private Builder<PayloadMessage> payloadBuilder() {
         return () -> new PayloadMessage(MAX_PAYLOAD_SIZE);
     }

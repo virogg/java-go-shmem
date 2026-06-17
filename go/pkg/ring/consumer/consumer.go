@@ -93,6 +93,17 @@ func NewWithRegion(region memory.Region, name string, capacity int, maxObjectSiz
 	return c, nil
 }
 
+// ChannelID returns the reserved lane id from the ring header (0 if unset).
+func (c *Consumer) ChannelID() uint32 {
+	return uint32(ipcatomic.LoadVolatileLong(c.base + ring.ChannelIDOffset))
+}
+
+// SetChannelID stores the reserved lane id in the ring header. Intended as a
+// write-once-at-setup tag; either side reads it after attaching to the ring.
+func (c *Consumer) SetChannelID(id uint32) {
+	ipcatomic.StoreVolatileLong(c.base+ring.ChannelIDOffset, uint64(id))
+}
+
 func Open(r config.Ring) (*Consumer, error) {
 	backend := r.Backend
 	if backend == "" {
