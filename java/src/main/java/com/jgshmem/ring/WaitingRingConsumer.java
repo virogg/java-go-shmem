@@ -17,6 +17,7 @@ public class WaitingRingConsumer<T extends MemorySerializable> implements RingCo
     private static final int SEQ_PREFIX_PADDING = WaitingRingProducer.SEQ_PREFIX_PADDING;
     private static final int CPU_CACHE_LINE = WaitingRingProducer.CPU_CACHE_LINE;
     private static final int HEADER_SIZE = WaitingRingProducer.HEADER_SIZE;
+    private static final int CHANNEL_ID_OFFSET = WaitingRingProducer.CHANNEL_ID_OFFSET;
 
     private final int capacity;
     private final int capacityMinusOne;
@@ -25,6 +26,7 @@ public class WaitingRingConsumer<T extends MemorySerializable> implements RingCo
     private long fetchCount;
     private final MemoryVolatileLong offerSequence;
     private final MemoryVolatileLong fetchSequence;
+    private final MemoryVolatileLong channelId;
     private final int maxObjectSize;
     private final Memory memory;
     private final long headerAddress;
@@ -45,6 +47,7 @@ public class WaitingRingConsumer<T extends MemorySerializable> implements RingCo
         this.builder = builder;
         this.offerSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING, memory);
         this.fetchSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING + CPU_CACHE_LINE, memory);
+        this.channelId = new MemoryVolatileLong(headerAddress + CHANNEL_ID_OFFSET, memory);
         this.lastFetchedSeq = fetchSequence.get();
         this.data = builder.newInstance();
     }
@@ -76,6 +79,7 @@ public class WaitingRingConsumer<T extends MemorySerializable> implements RingCo
         this.builder = builder;
         this.offerSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING, memory);
         this.fetchSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING + CPU_CACHE_LINE, memory);
+        this.channelId = new MemoryVolatileLong(headerAddress + CHANNEL_ID_OFFSET, memory);
         this.lastFetchedSeq = fetchSequence.get();
         this.data = builder.newInstance();
     }
@@ -125,6 +129,16 @@ public class WaitingRingConsumer<T extends MemorySerializable> implements RingCo
     @Override
     public final int getCapacity() {
         return capacity;
+    }
+
+    /** Reserved lane id from the ring header (0 if unset). */
+    public final int getChannelId() {
+        return (int) channelId.get();
+    }
+
+    /** Stores the reserved lane id in the ring header (write-once at setup). */
+    public final void setChannelId(int id) {
+        channelId.set(id & 0xFFFFFFFFL);
     }
 
     @Override

@@ -19,6 +19,11 @@ public class WaitingRingProducer<T extends MemorySerializable> implements RingPr
     static final int SEQ_PREFIX_PADDING = 24;
     static final int CPU_CACHE_LINE = 64;
     static final int HEADER_SIZE = CPU_CACHE_LINE + CPU_CACHE_LINE;
+    // Reserved lane id (uint32 value held in a 64-bit volatile cell, reusing the
+    // sequence primitive for cross-language parity) in the header free zone after
+    // the fetch sequence. Defaults to 0; frozen at 96 to match the Go side
+    // (ring.ChannelIDOffset).
+    static final int CHANNEL_ID_OFFSET = SEQ_PREFIX_PADDING + CPU_CACHE_LINE + Long.BYTES;
 
     private final int capacity;
     private final int capacityMinusOne;
@@ -29,6 +34,7 @@ public class WaitingRingProducer<T extends MemorySerializable> implements RingPr
     private long maxSeqBeforeWrapping;
     private final MemoryVolatileLong offerSequence;
     private final MemoryVolatileLong fetchSequence;
+    private final MemoryVolatileLong channelId;
     private final Builder<T> builder;
     private final int maxObjectSize;
     private final boolean isPowerOfTwo;
@@ -48,6 +54,7 @@ public class WaitingRingProducer<T extends MemorySerializable> implements RingPr
         this.builder = builder;
         this.offerSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING, memory);
         this.fetchSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING + CPU_CACHE_LINE, memory);
+        this.channelId = new MemoryVolatileLong(headerAddress + CHANNEL_ID_OFFSET, memory);
         this.lastOfferedSeq = offerSequence.get();
         this.maxSeqBeforeWrapping = calcMaxSeqBeforeWrapping();
 
@@ -85,6 +92,7 @@ public class WaitingRingProducer<T extends MemorySerializable> implements RingPr
         this.builder = builder;
         this.offerSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING, memory);
         this.fetchSequence = new MemoryVolatileLong(headerAddress + SEQ_PREFIX_PADDING + CPU_CACHE_LINE, memory);
+        this.channelId = new MemoryVolatileLong(headerAddress + CHANNEL_ID_OFFSET, memory);
         this.lastOfferedSeq = offerSequence.get();
         this.maxSeqBeforeWrapping = calcMaxSeqBeforeWrapping();
 
@@ -113,6 +121,16 @@ public class WaitingRingProducer<T extends MemorySerializable> implements RingPr
     @Override
     public final int getCapacity() {
         return capacity;
+    }
+
+    /** Reserved lane id from the ring header (0 if unset). */
+    public final int getChannelId() {
+        return (int) channelId.get();
+    }
+
+    /** Stores the reserved lane id in the ring header (write-once at setup). */
+    public final void setChannelId(int id) {
+        channelId.set(id & 0xFFFFFFFFL);
     }
 
     private final long calcTotalMemorySize(int capacity, int maxObjectSize) {

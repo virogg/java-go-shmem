@@ -16,6 +16,13 @@ const (
 
 	ProducerSeqOffset = SeqPrefixPadding
 	ConsumerSeqOffset = CacheLine + SeqPrefixPadding
+
+	// ChannelIDOffset is a reserved lane id (a uint32 value stored in a 64-bit
+	// volatile cell, reusing the seq primitive for cross-language parity) in the
+	// header's free zone after the consumer sequence. Defaults to 0, so rings
+	// that never set it stay bit-identical to before. Frozen; must match the
+	// Java side (WaitingRing*.CHANNEL_ID_OFFSET = 96).
+	ChannelIDOffset = ConsumerSeqOffset + 8
 )
 
 var (
